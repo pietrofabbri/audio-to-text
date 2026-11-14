@@ -156,7 +156,13 @@ def _publish_cmd() -> list[str]:
     return cmd
 
 
-def _correzione_cmd() -> list[str] | None:
+# Sotto questi secondi rimasti nel giro la correzione non parte: ogni
+# sessione costa minuti, e cominciarla per interromperla e' solo rete
+# consumata.
+CORREZIONE_MIN_SEC = 300
+
+
+def _correzione_cmd(rimasti: float | None = None) -> list[str] | None:
     """Il comando di correzione del testo, o None se e' spento.
 
     E' un passo separato fra la trascrizione e la pubblicazione: cosi'
@@ -164,12 +170,20 @@ def _correzione_cmd() -> list[str] | None:
     `publish_corpus` ricompone le giornate. Un fallimento (rete, chiave,
     quota) non ferma il giro: si pubblica il testo grezzo e la notte dopo
     `correct_text` riprende dai segmenti non ancora corretti.
+
+    `rimasti`: secondi che restano nel budget di questo giro. La
+    correzione ne usa al massimo `correzione_budget_sec`, e mai piu' di
+    quelli rimasti: un giro diurno da 40 minuti non deve correggere per
+    due ore (dal 6 al 13 novembre e' successo a ogni giro).
     """
     from core.config import config
     if not config.correzione_notturna:
         return None
+    budget = int(config.correzione_budget_sec)
+    if rimasti is not None:
+        budget = min(budget, int(rimasti))
     cmd = [sys.executable, str(ROOT / "correct_text.py"), "--consent",
-           "--sintetico", "--max-seconds", str(config.correzione_budget_sec)]
+           "--sintetico", "--max-seconds", str(budget)]
     if getattr(config, "correzione_motore", "ollama") == "gemini":
         # Il piano gratuito di Gemini ha un limite di richieste al minuto
         # (prova del 10 ottobre: 429 dopo ~12 chiamate ravvicinate). Con
@@ -223,15 +237,17 @@ def _voci_da_rivedere(dry_run: bool) -> dict | None:
     return r
 
 
-def _timeout_correzione() -> int:
+def _timeout_correzione(budget: int | None = None) -> int:
     """Il budget della correzione, piu' un margine per l'ultima sessione.
 
     `correct_text` si ferma fra una sessione e l'altra, quindi puo'
     sforare il budget di una sessione intera (~200 segmenti): il timeout
-    duro serve solo a non restare appesi a una rete morta.
+    duro serve solo a non restare appesi a una rete morta. Il margine e'
+    al massimo mezz'ora, e al massimo quanto il budget stesso.
     """
     from core.config import config
-    return int(config.correzione_budget_sec) + 1800
+    b = int(config.correzione_budget_sec) if budget is None else int(budget)
+    return b + min(1800, max(300, b))
 
 
 def _run(cmd: list[str], timeout: int | None = None) -> tuple[int, str]:
@@ -482,14 +498,19 @@ def _main() -> int:
     # 2b. Correzione del testo (Gemini), se accesa in config
     # ------------------------------------------------------------------
     logger.info("--- 2/4 correzione del testo ---")
-    cmd_corr = _correzione_cmd()
+    rimasti = args.max_seconds - (time.time() - started)
+    cmd_corr = _correzione_cmd(rimasti)
     if cmd_corr is None:
         logger.info("Spenta (correzione_notturna = False in core/config.py)")
+    elif rimasti < CORREZIONE_MIN_SEC:
+        logger.info("Saltata: restano %s nel budget del giro", _hms(max(0, rimasti)))
+        cmd_corr = None
     elif args.dry_run:
         logger.info("Saltata (--dry-run): %s", " ".join(cmd_corr[1:]))
     else:
         try:
-            code_corr, out_corr = _run(cmd_corr, timeout=_timeout_correzione())
+            code_corr, out_corr = _run(
+                cmd_corr, timeout=_timeout_correzione(int(cmd_corr[cmd_corr.index("--max-seconds") + 1])))
         except subprocess.TimeoutExpired:
             # Il lavoro gia' fatto e' salvato sessione per sessione: si
             # pubblica quello che c'e' e si riprende la notte dopo.

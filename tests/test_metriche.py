@@ -247,6 +247,27 @@ def pagine_con_iniziali(tmp: Path) -> None:
     require("Yousef" not in (tmp / "sito2" / "index.html").read_text(encoding="utf-8"),
             "anche senza conversazioni il pannello usa le iniziali")
 
+def voto_serale() -> None:
+    from core.metriche import voto_da_file, voto_da_testo
+    seg = lambda t, sec=79200: {"text": t, "day_sec_start": sec}
+    v = voto_da_testo([seg("Voto della giornata: sette, parola: stanco.", 3600),
+                       seg("Allora, voto della giornata otto e mezzo. Parola: pieno.")])
+    require(v == {"valore": 8.5, "parola": "pieno", "fonte": "voce", "ora": "22:00"},
+            f"vince l'ultimo detto: {v}")
+    require(voto_da_testo([seg("voto della giornata 6,5 parola contento")])["valore"] == 6.5, "6,5")
+    # A scuola «voto» e' di tutti i giorni: senza l'espressione intera no.
+    require(voto_da_testo([seg("gli do voto sette in matematica")]) is None, "voto di scuola")
+    require(voto_da_testo([seg("voto della giornata: undici")]) is None, "fuori scala")
+    with TemporaryDirectory() as d:
+        f = Path(d) / "voto.txt"
+        f.write_text("# giorno voto parola\n2026-11-12 6 lungo\n2026-11-13 7,5 sereno  # a mano\n"
+                     "2026-11-14 12 no\n", encoding="utf-8")
+        require(voto_da_file("2026-11-13", f) == {"valore": 7.5, "parola": "sereno",
+                                                 "fonte": "file", "ora": None}, "dal file")
+        require(voto_da_file("2026-11-14", f) is None, "fuori scala nel file")
+        require(voto_da_file("2026-11-15", f) is None, "giorno assente")
+
+
 CHECKS = [
     ("copertura e silenzio sulla maschera dei minuti", copertura_e_silenzio),
     ("relazioni, marcatori e qualita'", relazioni_e_parole),
@@ -256,6 +277,7 @@ CHECKS = [
     ("le pagine dei giorni: testo, voci, stile", conversazioni_per_giorno),
     ("iniziali per i nomi non in elenco", iniziali_per_i_nomi),
     ("pannello e pagine con le iniziali", pagine_con_iniziali),
+    ("voto serale: a voce e dal file", voto_serale),
 ]
 
 

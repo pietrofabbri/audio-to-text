@@ -1,6 +1,6 @@
 # Analisi del corpus e pannello web — specifica
 
-Stato al 13 novembre 2026. Documento di progetto del Project «Psico-fisio
+Stato al 13 novembre 2026 (sera). Documento di progetto del Project «Psico-fisio
 app», copiato anche nella repo `pietrofabbri/audio-to-text` in
 `docs/analisi-corpus.md` (le due copie sono identiche).
 Collegati: `ROADMAP.md` (ordine dei lavori della pipeline, decisioni
@@ -43,7 +43,7 @@ pannello cifrato compaiono come sono (decisione D1).
 | Database locale | Voci (`GLOBAL_xxx`, nomi), campioni, audio | solo sul Mac | primi nomi assegnati l'8/10; revisione completa il 14/10 |
 | Testo corretto | `*.corrected.*` prodotti da `correct_text.py` | corpus | **provato e lasciato spento il 9/10**: con il modello locale (Ollama, `qwen3:14b`) circa metà delle correzioni peggiorava il testo (ROADMAP Fase 3, APERTI 37). Le metriche usano il testo grezzo e lo dichiarano |
 | Helio | Export dei dati personali di Zepp (circa mensile), importato con `importa_helio.py` e letto da `core/helio.py`. **C'è:** battito al minuto, passi al minuto e per giorno, sonno per notte (profondo, leggero, REM, sveglio) e fasi al minuto, attività rilevate. **Non c'è:** HRV, stress, SpO2, battito a riposo, temperatura | repo privata del corpus, cartella `helio/` (un file per giorno, 24 ore) e campo `corpo` delle metriche | **collegato dal 7/11** (dati dal 20/10) |
-| Voto serale | Valutazione soggettiva della giornata (1–10 + una parola) | da definire | **non esiste ancora**: meccanismo di raccolta da progettare |
+| Voto serale | Valutazione soggettiva della giornata (1–10, anche ,5, + una parola) | detto al registratore («voto della giornata: sette, parola: stanco») oppure scritto in `data/voto_serale.txt` sul Mac (`AAAA-MM-GG 7 stanco`; il file vince); campo `voto` delle metriche | **attivo dal 13/11** (`core/metriche.py`, `voto_da_testo`, `voto_da_file`); entra solo nei giorni con registrazione |
 | Variabili esterne | Diario di meditazione, attività fisica, alimentazione | altri progetti di Pietro | da collegare, facoltative |
 
 Vincolo strutturale: **la registrazione è solo diurna e non costante** (non
@@ -76,7 +76,7 @@ dice cosa è già calcolato al 9/10.
 | 14 | **Storie e ricordi** | episodi raccontati, storie ripetute e a chi, persone nominate ma assenti | sì | no |
 | 15 | **Orari, routine e anomalie** | trasversale: profilo per ora del giorno di ogni indicatore («giornata tipo»), cosa fa scaturire ogni fascia oraria, scarti dalla giornata tipo segnalati come anomalie | no | **in parte** (profili orari del giorno) |
 | 16 | **Variabili esterne** | meditazione, attività fisica, alimentazione, come assi aggiuntivi delle correlazioni | no | no |
-| 17 | **Voto serale** | 1–10 + una parola; usato come metro per validare gli indicatori automatici | no | no |
+| 17 | **Voto serale** | 1–10 + una parola; usato come metro per validare gli indicatori automatici | no | **sì** (dal 13/11): riquadro del polso e tre ipotesi giornaliere (sonno, attivazione, passi ↔ voto) |
 
 ### Escluse
 
@@ -616,7 +616,7 @@ minuti sopra la soglia di attivazione; `eventi` (conversazioni usate),
 5. ~~**Collegamento Helio**~~ — **fatto il 7/11** (sezione 9b): primo export, mappatura dei campi, pannello 24 h;
    restano le
    prime correlazioni notte → giorno.
-6. **Voto serale**: scegliere il meccanismo di raccolta.
+6. ~~**Voto serale**~~ — **fatto il 13/11**: a voce o da file (sezione 2).
 7. **Risate e musica/TV**: un classificatore di eventi sonori locale
    sull'audio, sul Mac.
 8. **Direttrici con modello linguistico** (3, 11 tono, 13, 14), con il
@@ -625,7 +625,6 @@ minuti sopra la soglia di attivazione; `eventi` (conversazioni usate),
 
 ## 11. Domande aperte
 
-- Meccanismo di raccolta del voto serale (direttrice 17).
 - Qualità del modello locale per correzione e temi: da misurare.
 - ~~Campi esportabili dall'Helio~~: risposto il 7/11 (sezione 9b): battito al minuto, niente HRV/stress/SpO2.
 - Soglie di copertura e minimi per scala: valori iniziali, da rivedere.

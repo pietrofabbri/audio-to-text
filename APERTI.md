@@ -2032,3 +2032,52 @@ sul braccio) possono alzare il battito: manca un filtro sul movimento del
 braccio, l'export non ha l'accelerometro. (3) Le risate (direttrice 11) e
 il voto serale non ci sono ancora, e sono due degli assi più attesi.
 
+---
+
+### 45. Controllo generale del 13 novembre — cosa non funzionava
+
+Fatto girando i test, leggendo i log dei giri dal 6 al 13 novembre e
+ricalcolando metriche e Taccuino sui dati veri.
+
+**1. La correzione del testo non correggeva niente da settimane.** Ultimo
+file corretto: 27 ottobre. Dal 6/11 ogni giro finiva con «il modello
+gemini-3.5-flash non e' piu' disponibile», dopo ore di attese per 429 e 503
+(il giro delle 02:00 del 13/11: 3 ore, poi timeout). 17 cartelle di sessione
+non hanno nessuna correzione, 347 segmenti di sessioni gia' corrette erano segnati «chiamata
+fallita» e non si ritentavano piu'. Corretto:
+- un modello sparito non ferma piu' la passata: si prova da soli il modello
+  noto successivo (`MODELLI_NOTI`, in ordine) e lo si scrive nel log;
+- dopo `FALLITE_DI_FILA_MAX` (5) chiamate fallite di fila la passata si
+  ferma, salva i segmenti gia' fatti ed esce con codice 3;
+- i segmenti scartati per chiamata fallita si ritentano al giro dopo
+  (`correct_text._carica_precedente`);
+- nei giri diurni la correzione usa al massimo il tempo che resta nel
+  budget del giro, e sotto 5 minuti non parte (`nightly._correzione_cmd`).
+**Resta tuo:** verificare dal Mac quale modello Gemini risponde ancora
+(`python correct_text.py --consent --dry --session <sessione> --limit 3
+--motore gemini --model gemini-3.8-flash`). Se nessuno risponde col piano
+gratuito, le strade sono il piano a pagamento o la correzione spenta
+(`correzione_notturna = False`): il modello locale aveva sbagliato meta'
+delle correzioni (APERTI 37).
+
+**2. Un test sbagliato.** `tests/test_text_correction.py` cercava
+«--model gemini-3.5-flash» come sottostringa e trovava anche
+«--model gemini-3.5-flash-lite»: riscritto sul comportamento nuovo.
+
+**3. Due misure del «battito quando parli» che non coincidevano.** Il
+riquadro del giorno usava la differenza di medie grezze (passi nei 2
+minuti intorno), la sezione «Corpo e parola» il battito residuo sull'ora
+(passi nei 5 minuti prima): sul 3/11 +9 bpm contro +5. Ora il riquadro usa
+la stessa misura della sezione.
+
+**Verificato e a posto:** metriche coerenti (minuti di silenzio + solo
+Pietro + con altri = minuti registrati; parlato ≤ registrato; quote fra 0 e
+1; battiti plausibili) su tutti i 16 giorni; Taccuino senza errori su tutte
+le scale e tutti i giorni, da telefono e da computer; test di
+pubblicazione e privacy, Helio, metriche, giornate, voci, scarico.
+I test che generano audio con `say` (macOS) vanno fatti girare sul Mac.
+
+**Da sapere, non sono errori:** nessuna registrazione nuova dal 4/11 (la
+coda e' vuota); 80 voci aspettano un nome (`python review_speakers.py
+nuove`), e finche' restano senza nome il Taccuino scrive «GLOBAL_186».
+

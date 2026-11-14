@@ -934,6 +934,29 @@ locale, sonno e attività in UTC; `SLEEP_MINUTE` ha la data spostata di un
 giorno in avanti (il programma misura lo spostamento a ogni export e lo
 stampa come avviso); nel giorno del cambio d'ora compaiono minuti «24:xx».
 
+## Il voto serale
+
+Ogni sera, un numero da 1 a 10 (anche con il mezzo) e una parola. Due modi:
+
+- **a voce**, con il registratore acceso: «**voto della giornata: sette,
+  parola: stanco**». Serve l'espressione intera «voto della giornata» (o
+  «voto serale»): a scuola «voto» da solo si dice di continuo. Se lo dici più
+  volte vale l'ultima;
+- **per iscritto**, in `data/voto_serale.txt` (fuori da git), una riga per
+  giorno, per le sere senza registratore o per correggere un voto trascritto
+  male (il file vince sulla voce):
+
+  ```
+  2026-11-13 7 stanco
+  2026-11-14 6,5 lungo
+  ```
+
+Il voto entra nelle metriche del giorno (campo `voto`) alla pubblicazione
+successiva e nel Taccuino nel riquadro «Voto serale» del polso e nelle
+ipotesi giornaliere di «Corpo e parola». Vale solo per i giorni con
+registrazione. Codice: `core/metriche.py` (`voto_da_testo`,
+`voto_da_file`), test in `tests/test_metriche.py`.
+
 ## Il pannello cifrato
 
 Un pannello web legge le metriche del corpus: copertura della giornata,

@@ -98,10 +98,82 @@ LIMITI_FISSI = {
               "passi, sonno con le fasi, attivita'; HRV, stress e SpO2 non sono "
               "nell'export. Il confronto battito/parlato vale solo nei minuti "
               "registrati e usa l'ora del registratore"),
-    "voto_serale": "meccanismo di raccolta da definire",
+    "voto_serale": ("detto al registratore («voto della giornata: sette, parola: "
+                    "stanco») o scritto in data/voto_serale.txt; il file vince"),
     "sovrapposizioni": ("i segmenti di Whisper sono in fila e non si "
                         "sovrappongono: servono i tempi della diarizzazione"),
 }
+
+
+# ----------------------------------------------------------------------
+# Voto serale (direttrice 17)
+# ----------------------------------------------------------------------
+#
+# Due modi, il secondo vince sul primo:
+# 1. **A voce**, con il registratore acceso: «voto della giornata: sette,
+#    parola: stanco». La frase si cerca nel testo trascritto del giorno; serve
+#    l'espressione intera «voto della giornata» (oppure «voto serale») perche'
+#    a scuola «voto» da solo e' una parola di tutti i giorni. Si tiene
+#    l'ultima occorrenza. Non si guarda chi parla: la diarizzazione puo'
+#    sbagliare, e la frase e' abbastanza rara da bastare.
+# 2. **Scritto**, in `data/voto_serale.txt` (sul Mac, fuori da git), una riga
+#    per giorno: `2026-11-13 7 stanco` (il voto puo' essere 6,5). Serve per i
+#    giorni in cui la sera il registratore e' spento, e per correggere un voto
+#    trascritto male.
+# Il voto entra solo nei giorni con registrazione (le metriche esistono solo
+# per quelli).
+
+VOTO_FILE = Path(__file__).resolve().parent.parent / "data" / "voto_serale.txt"
+_NUMERI = {"uno": 1, "un": 1, "due": 2, "tre": 3, "quattro": 4, "cinque": 5,
+           "sei": 6, "sette": 7, "otto": 8, "nove": 9, "dieci": 10}
+_VOTO_VOCE = re.compile(
+    r"\bvoto\s+(?:della\s+giornata|serale)\b[\s:,.;\-]*(?:(?:è|e|di)\s+)?"
+    r"(10|[1-9](?:[.,]5)?|" + "|".join(sorted(_NUMERI, key=len, reverse=True)) + r")\b"
+    r"(\s+e\s+mezzo)?"
+    r"(?:[\s,.;:\-]+(?:la\s+)?parola[\s:,.;\-]*(?:è\s+)?([^\W\d_]+))?",
+    re.IGNORECASE | re.UNICODE)
+
+
+def _numero_voto(t: str, mezzo: bool) -> float | None:
+    t = t.lower().replace(",", ".")
+    v = float(_NUMERI[t]) if t in _NUMERI else float(t)
+    v += 0.5 if mezzo else 0.0
+    return v if 1 <= v <= 10 else None
+
+
+def voto_da_testo(segmenti: list[dict]) -> dict[str, Any] | None:
+    """L'ultimo «voto della giornata» detto nei segmenti, o None."""
+    trovato = None
+    for sg in segmenti:
+        for m in _VOTO_VOCE.finditer(sg.get("text") or ""):
+            v = _numero_voto(m.group(1), bool(m.group(2)))
+            if v is None:
+                continue
+            sec = sg.get("day_sec_start") or 0
+            trovato = {"valore": v, "parola": (m.group(3) or "").lower() or None,
+                       "fonte": "voce",
+                       "ora": f"{int(sec // 3600) % 24:02d}:{int(sec % 3600 // 60):02d}"}
+    return trovato
+
+
+def voto_da_file(giorno: str, path: Path | None = None) -> dict[str, Any] | None:
+    """Il voto scritto in `data/voto_serale.txt` per quel giorno, o None."""
+    path = VOTO_FILE if path is None else path
+    if not path.exists():
+        return None
+    trovato = None
+    for riga in path.read_text(encoding="utf-8").splitlines():
+        parti = riga.split("#")[0].split()
+        if len(parti) < 2 or parti[0] != giorno:
+            continue
+        try:
+            v = float(parti[1].replace(",", "."))
+        except ValueError:
+            continue
+        if 1 <= v <= 10:
+            trovato = {"valore": v, "parola": " ".join(parti[2:]).lower() or None,
+                       "fonte": "file", "ora": None}
+    return trovato
 
 
 # ----------------------------------------------------------------------
@@ -545,6 +617,7 @@ def calcola_giorno(cartella: Path, helio: Any = None) -> dict[str, Any]:
         },
         "ore": ore,
         "corpo": corpo,
+        "voto": voto_da_file(giorno) or voto_da_testo(segmenti),
     }
 
 

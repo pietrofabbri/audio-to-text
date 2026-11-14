@@ -355,6 +355,13 @@ accesa il 10/10 con Gemini; confermata il 21/10 dopo il confronto con Gemma
 | 4. Catena notturna | **Fatta, accesa.** In `core/config.py`: `correzione_notturna = True`, `correzione_motore = "gemini"`, `correzione_modello_locale` (per `--motore ollama`), `ollama_url`, `correzione_budget_sec` (7200 s per notte; il resto si riprende la notte dopo), `correzione_giorni_esclusi` |
 | 5. Misura | 9/10: qwen3:14b locale, circa metà delle correzioni dannose. 10/10: Gemini con filtro di somiglianza, ~80% buone, **correzione notturna accesa con Gemini** (APERTI 38; termini UE: anche l'uso gratuito segue le condizioni sui dati del piano a pagamento). 21/10: parole protette (intercalari e grammaticali) per entrambi i motori; confronto Gemma 3 12B locale contro Gemini sugli stessi 20 segmenti: Gemma ~4 buone su 17 e 25 s a segmento, **resta Gemini** (APERTI 43) |
 
+**Aggiornamento del 13 novembre: la correzione e' ferma dal 27 ottobre.**
+`gemini-3.5-flash` risponde «non disponibile» dal 6/11 e `-flash-lite` ha la
+quota esaurita; ogni giro consumava ore in attese. Il codice ora passa da solo
+al modello successivo, si ferma dopo 5 chiamate fallite di fila e ritenta i
+segmenti falliti (APERTI 45). Resta da verificare dal Mac quale modello
+risponde, e decidere fra piano a pagamento e correzione spenta.
+
 Per riprovare un motore: `python correct_text.py --consent --dry --riscorri
 --solo-proposte --motore <ollama|gemini> [--model <modello>] --session
 <sessione> --limit 20` (con Ollama stampa anche i tempi). Strada ancora

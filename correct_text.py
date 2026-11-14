@@ -151,7 +151,12 @@ def _carica_precedente(d: Path) -> dict[int, dict]:
     except json.JSONDecodeError:
         logger.warning("%s: illeggibile, lo rifaccio da capo", path.name)
         return {}
-    return {int(r["idx"]): r for r in dati.get("segments", [])}
+    # Un segmento scartato perche' la chiamata e' fallita (quota, rete,
+    # sovraccarico) non e' un giudizio sul testo: si riprova al giro dopo.
+    # Fino al 13/11 restava nel file e non si ritentava piu' (347 segmenti).
+    return {int(r["idx"]): r for r in dati.get("segments", [])
+            if not (r.get("discarded") and str(r.get("discard_reason") or "")
+                    .startswith("chiamata fallita"))}
 
 
 def _scrivi(d: Path, risultati: list[dict], modello: str,
@@ -661,6 +666,10 @@ def main() -> int:
             _mostra_confronto(righe)
 
         if args.dry:
+            if getattr(correttore, "interrotto", None):
+                print(f"\nInterrotta: {correttore.interrotto}")
+                interrotto = True
+                break
             continue
 
         # I segmenti scartati restano nel file: sapere che quel testo e'
@@ -685,6 +694,11 @@ def main() -> int:
         for p in scritti:
             print(f"  scritto {p.name}")
 
+        if getattr(correttore, "interrotto", None):
+            print(f"\nInterrotta: {correttore.interrotto}")
+            interrotto = True
+            break
+
     if args.solo_proposte and len(sessioni) > 1:
         _stampa_sintesi(proposte_totali, vocabolario)
 
@@ -695,7 +709,9 @@ def main() -> int:
         print("\n[dry-run] niente scritto. Con --consent si scrive.")
     if interrotto:
         print("Correzione parziale: riprende al prossimo giro.")
-    return 0
+    # Uscita 3: il servizio non risponde. Il giro notturno lo scrive nel
+    # log come avviso, senza traceback.
+    return 3 if getattr(correttore, "interrotto", None) else 0
 
 
 if __name__ == "__main__":

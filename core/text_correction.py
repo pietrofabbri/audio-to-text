@@ -95,11 +95,21 @@ MOTORE = "ollama"
 MODELLO_LOCALE = "qwen3:14b"
 OLLAMA_URL = "http://127.0.0.1:11434"
 
+# L'ordine conta: e' quello in cui si provano i modelli quando uno non e'
+# piu' disponibile (sotto, `correggi_segmento`). Prima quelli che hanno
+# risposto piu' di recente.
 MODELLI_NOTI = {
-    "gemini-3.5-flash": "scelta predefinita dal 27/10: risponde regolarmente",
-    "gemini-3.5-flash-lite": "dal 27/10 in 429 (quota esaurita) per questo account",
+    "gemini-3.5-flash": "scelta predefinita dal 27/10; dal 6/11 risponde «modello non disponibile»",
     "gemini-3.8-flash": "piu' capace, ma spesso in 503 per domanda alta",
+    "gemini-3.5-flash-lite": "dal 27/10 in 429 (quota esaurita) per questo account",
 }
+
+# Dopo tante chiamate fallite di fila (dopo i loro tentativi) il servizio
+# si considera giu' e la passata si ferma: dal 6 al 13 novembre ogni giro
+# ha speso ore in attese di 429 e 503 senza correggere niente.
+FALLITE_DI_FILA_MAX = 5
+
+
 
 # La probabilita' oltre la quale una parola non si tocca.
 #
@@ -836,6 +846,10 @@ class Correttore:
         self.consentito = consentito
         self.pausa = pausa
         self.tentativi = tentativi
+        self._fallite_di_fila = 0
+        self._modelli_falliti: set[str] = set()
+        # Motivo per cui `correggi` si e' fermato prima della fine, o None.
+        self.interrotto: str | None = None
         self.soglia_prob = soglia_prob
         self._client = None
 
@@ -979,11 +993,22 @@ class Correttore:
                         f"il modello '{self.modello}' non e' scaricato sul "
                         f"Mac: ollama pull {self.modello}") from exc
                 if _modello_mancante(exc):
+                    # Prima si prova da soli il modello noto successivo:
+                    # la passata notturna non ha nessuno che legga il
+                    # consiglio e rilanci a mano. Si scrive nel log.
+                    self._modelli_falliti.add(self.modello)
+                    prossimo = next((k for k in MODELLI_NOTI
+                                     if k not in self._modelli_falliti), None)
+                    if self.motore == "gemini" and prossimo:
+                        logger.warning("Il modello %s non e' disponibile: passo a %s",
+                                       self.modello, prossimo)
+                        self.modello = prossimo
+                        return self.correggi_segmento(idx, testo, prob, contesto)
                     # Non si suggerisce il modello che ha appena
                     # fallito: sarebbe il modo piu' rapido per
                     # ritrovarsi lo stesso errore subito dopo.
                     altri = {k: v for k, v in MODELLI_NOTI.items()
-                             if k != self.modello}
+                             if k not in self._modelli_falliti}
                     elenco = "\n  ".join(f"{k}: {v}" for k, v in altri.items())
                     primo = next(iter(altri), None) if altri else None
                     scelta = (
@@ -1178,6 +1203,20 @@ class Correttore:
             contesto = voce[3] if len(voce) > 3 else None
             r = self.correggi_segmento(idx, testo, prob, contesto)
             out.append(r)
+            if r.scartato and (r.motivo_scarto or "").startswith("chiamata fallita"):
+                self._fallite_di_fila += 1
+                if self._fallite_di_fila >= FALLITE_DI_FILA_MAX:
+                    # Non si solleva: chi chiama deve poter salvare i
+                    # segmenti gia' corretti in questa sessione.
+                    self.interrotto = (
+                        f"{self._fallite_di_fila} chiamate fallite di fila a "
+                        f"{self.motore}/{self.modello}: il servizio non risponde "
+                        f"(quota esaurita o sovraccarico). Mi fermo; la prossima "
+                        f"passata riprende dai segmenti non corretti.")
+                    logger.warning(self.interrotto)
+                    break
+            elif not r.scartato:
+                self._fallite_di_fila = 0
             if r.scartato:
                 logger.warning("Segmento %d scartato: %s", idx, r.motivo_scarto)
             elif r.n_bloccate:

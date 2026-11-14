@@ -703,37 +703,59 @@ def modello_non_disponibile() -> None:
         require(_modello_mancante(exc) is atteso,
                 f"{exc} -> {_modello_mancante(exc)}, atteso {atteso}")
 
-    # E quando l'errore e' quello giusto, deve fermarsi subito e
-    # nominare i modelli che funzionano.
-    c = _correttore([RuntimeError("404 NOT_FOUND: models/xyz is not found")],
+    # Quando l'errore e' quello giusto si passa da soli al modello noto
+    # successivo (la notte non c'e' nessuno a rilanciare a mano), una
+    # chiamata per modello, senza attese.
+    from core.text_correction import MODELLI_NOTI
+    c = _correttore([RuntimeError("404 NOT_FOUND: models/gemini-3.5-flash is not found"),
+                     _risposta([{"i": 0, "a": "una", "b": "una"}])],
+                    modello="gemini-3.5-flash", motore="gemini")
+    r = c.correggi_segmento(0, "una due tre")
+    require(not r.scartato and c.modello == "gemini-3.8-flash",
+            f"doveva passare a gemini-3.8-flash: {c.modello} {r.motivo_scarto}")
+    require(c._client.chiamate == 2, f"due chiamate, non {c._client.chiamate}")
+
+    # Se non risponde nessun modello noto ci si ferma, dicendolo, e senza
+    # consigliare un modello che ha appena fallito.
+    nomi = ["xyz"] + list(MODELLI_NOTI)
+    c = _correttore([RuntimeError(f"404 NOT_FOUND: models/{m} is not found") for m in nomi],
                     modello="xyz", motore="gemini")
     try:
         c.correggi_segmento(0, "una due tre")
     except RuntimeError as exc:
         testo = str(exc)
-        require("xyz" in testo, f"deve nominare il modello: {testo!r}")
-        require("gemini-3.8-flash" in testo,
-                f"deve suggerire un modello che funziona: {testo!r}")
-        require(c._client.chiamate == 1,
-                f"non deve riprovare, ha chiamato {c._client.chiamate} volte")
+        require("non e' piu' disponibile" in testo, f"messaggio: {testo!r}")
+        require("Riprova con: --model" not in testo,
+                f"non deve riproporre un modello fallito: {testo!r}")
+        require(c._client.chiamate == len(nomi),
+                f"una chiamata per modello, ne ha fatte {c._client.chiamate}")
     else:
-        raise Failure("un modello inesistente deve far fallire subito")
+        raise Failure("senza modelli disponibili deve fermarsi")
 
-    # E non deve consigliare il modello che ha appena fallito: sarebbe
-    # il modo piu' rapido per ritrovarsi lo stesso errore subito dopo.
-    for fallito in ("gemini-2.5-flash", MODELLO):
-        c = _correttore(
-            [RuntimeError(f"404 NOT_FOUND: models/{fallito} is not found")],
-            modello=fallito, motore="gemini")
-        try:
-            c.correggi_segmento(0, "una due tre")
-        except RuntimeError as exc:
-            require(f"--model {fallito}" not in str(exc),
-                    f"non deve riproporre {fallito}: {exc}")
-            require("--model" in str(exc),
-                    f"deve comunque proporre qualcosa: {exc}")
-        else:
-            raise Failure(f"{fallito}: doveva fallire")
+    # Il motore locale non cambia modello da solo: dice di scaricarlo.
+    c = _correttore([RuntimeError("404 model not found")], modello="qwen3:14b", motore="ollama")
+    try:
+        c.correggi_segmento(0, "una due tre")
+    except RuntimeError as exc:
+        require("ollama pull" in str(exc), f"ollama: {exc}")
+    else:
+        raise Failure("ollama: doveva fallire")
+
+    # Tante chiamate fallite di fila fermano la passata, restituendo i
+    # segmenti gia' fatti: dal 6 al 13/11 ogni giro passava ore in attesa.
+    from core.text_correction import FALLITE_DI_FILA_MAX
+    attese: list[float] = []
+    originale = _orologio_falso(attese)
+    try:
+        risposte = [_risposta([{"i": 0, "a": "una", "b": "una"}])]
+        risposte += [RuntimeError("429 quota")] * (FALLITE_DI_FILA_MAX * 2)
+        c = _correttore(risposte, tentativi=2, motore="gemini")
+        out = c.correggi([(i, "una due tre") for i in range(20)])
+        require(len(out) == 1 + FALLITE_DI_FILA_MAX, f"si doveva fermare: {len(out)} segmenti")
+        require(c.interrotto and "di fila" in c.interrotto, f"motivo: {c.interrotto}")
+        require(not out[0].scartato, "il primo segmento era riuscito")
+    finally:
+        _ripristina_orologio(originale)
 
     # Con un errore invece normale, il backoff resta. E resta anche
     # quando l'attesa non e' davvero un'attesa.
@@ -1583,6 +1605,24 @@ def parole_protette() -> None:
     motivi = {w["raw"]: w["blocked_reason"] for w in r.to_dict()["words"] if w["blocked"]}
     require(motivi == {"tipo": "parola", "il": "parola"}, f"motivi: {motivi}")
 
+def le_chiamate_fallite_si_ritentano() -> None:
+    """Un segmento scartato per una chiamata fallita si riprova al giro dopo.
+
+    Fino al 13/11 restava nel file come «fatto» e non si ritentava piu':
+    347 segmenti su 7556, quasi tutti per quota esaurita.
+    """
+    import json, tempfile
+    import correct_text
+    d = Path(tempfile.mkdtemp())
+    (d / correct_text.NOME_FILE).write_text(json.dumps({"segments": [
+        {"idx": 0, "discarded": False, "discard_reason": None},
+        {"idx": 1, "discarded": True, "discard_reason": "chiamata fallita: ClientError"},
+        {"idx": 2, "discarded": True, "discard_reason": "risposta non in formato JSON"},
+    ]}), encoding="utf-8")
+    gia = correct_text._carica_precedente(d)
+    require(sorted(gia) == [0, 2], f"da ritentare solo l'1: {sorted(gia)}")
+
+
 CHECKS = [
     ("intercalari e parole grammaticali restano", parole_protette),
     ("proposte lontane dall'originale bloccate", proposte_lontane_bloccate),
@@ -1604,7 +1644,7 @@ CHECKS = [
      il_backoff_ascolta_il_server),
     ("il commento in coda viene spiegato, non ignorato",
      commento_in_coda_rinomato),
-    ("un modello non più disponibile si ferma subito",
+    ("modello sparito: si passa al successivo; servizio giu': ci si ferma",
      modello_non_disponibile),
     ("il testo non cambia se il modello non cambia niente", testo_immutato),
     ("si correggono solo le parole giuste", correzione_solo_delle_parole_giuste),
@@ -1670,6 +1710,8 @@ CHECKS = [
      il_report_senza_consente_non_stampa_nulla),
     ("il report non cambia quello che si scrive",
      il_report_non_impedisce_la_scrittura),
+    ("le chiamate fallite si ritentano al giro dopo",
+     le_chiamate_fallite_si_ritentano),
 ]
 
 

@@ -674,6 +674,14 @@ def t_la_correzione_parte_solo_se_accesa(tmp: Path) -> None:
         require(cmd[cmd.index("--escludi-giorno") + 1] == "2026-10-08",
                 f"i giorni esclusi passano: {cmd}")
         require("--max-seconds" in cmd, "con un budget")
+        # Il budget non supera mai quello che resta nel giro (dal 6 al
+        # 13/11 i giri diurni da 40 minuti correggevano per ore).
+        cmd = nightly._correzione_cmd(1200)
+        b = int(cmd[cmd.index("--max-seconds") + 1])
+        require(b == min(1200, int(config.correzione_budget_sec)), f"budget del giro: {b}")
+        require(nightly._timeout_correzione(1200) == 2400,
+                f"margine al piu' pari al budget: {nightly._timeout_correzione(1200)}")
+        require(nightly._timeout_correzione(7200) == 9000, "margine al piu' mezz'ora")
         motore = config.correzione_motore
         try:
             config.correzione_motore = "gemini"
