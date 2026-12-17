@@ -100,7 +100,17 @@ def costruisci(cartella_metriche: Path, uscita: Path,
         "giorni": giorni,
         "corpo": corpo,
         "conversazioni": [],
+        "mappa": None,
     }
+    if cartella_giorni is not None:
+        # La mappa delle persone, se nel corpus c'e' `pannello/persone.json`.
+        # Un errore nel registro non deve fermare tutto il Taccuino.
+        from pannello.mappa import calcola as mappa
+        try:
+            dati["mappa"] = mappa(Path(cartella_giorni), iniziali)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            print(f"::warning::mappa delle persone saltata, controlla persone.json "
+                  f"({type(exc).__name__})")
     if cartella_giorni is not None and conversazioni:
         from pannello.conversazioni import costruisci as pagine_giorni
         scritte = pagine_giorni(Path(cartella_giorni), Path(uscita).parent / "giorni",
@@ -110,7 +120,10 @@ def costruisci(cartella_metriche: Path, uscita: Path,
     # Dentro <script type="application/json"> l'unica sequenza pericolosa
     # e' la chiusura del tag.
     blob = blob.replace("</", "<\\/")
-    html = (HERE / "modello.html").read_text(encoding="utf-8").replace("__DATI__", blob)
+    html = (HERE / "modello.html").read_text(encoding="utf-8")
+    # Prima il codice, poi i dati: i dati non vanno mai riletti come modello.
+    html = html.replace("/*__MAPPA__*/", (HERE / "mappa.js").read_text(encoding="utf-8"))
+    html = html.replace("__DATI__", blob)
     uscita = Path(uscita)
     uscita.parent.mkdir(parents=True, exist_ok=True)
     uscita.write_text(html, encoding="utf-8")

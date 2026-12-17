@@ -28,7 +28,7 @@ name: pannello
 on:
   push:
     branches: [main]
-    paths: ["metriche/**", "giorni/**", "helio/**", ".github/workflows/pannello.yml"]
+    paths: ["metriche/**", "giorni/**", "helio/**", "pannello/**", ".github/workflows/pannello.yml"]
   workflow_dispatch:
 
 permissions:

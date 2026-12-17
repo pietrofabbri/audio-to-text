@@ -1031,6 +1031,32 @@ python pannello/costruisci.py /tmp/metriche /tmp/taccuino/index.html corpus_repo
 open /tmp/taccuino/index.html
 ```
 
+### La mappa delle persone
+
+Sezione del Taccuino con un grafo di chi conosci: tu al centro, distanza =
+vicinanza, direzione e colore = ambito. Compare se nella repo privata del
+corpus c'e' `pannello/persone.json`:
+
+```json
+{"ambiti": ["famiglia", "scuola"],
+ "persone": [{"nome": "Ada Verdi", "ruolo": "collega", "ambiti": {"scuola": 1},
+              "vicinanza": null, "adulto": true}],
+ "legami": [{"a": "Ada Verdi", "b": "Carlo Neri", "tipo": "sposati"}]}
+```
+
+| Campo | Significato |
+|---|---|
+| `vicinanza` | 1-5, come la senti tu; `null` = stima dalle registrazioni |
+| `ipotesi` | `true` = valore proposto, da confermare (pallino vuoto) |
+| `adulto` | `true` = nome intero e ruolo; altrimenti solo iniziali |
+| `voci` | ID delle voci, solo se il nome e' ambiguo (es. due «Bice») |
+| `escludi` | mai sulla mappa, ne' fra le voci da collocare |
+
+Nel registro vanno fatti di relazione, non giudizi sul carattere. Chi ha una
+voce con nome ma non e' nel registro sta nell'elenco «da collocare», a
+iniziali. Formula e limiti in testa a `pannello/mappa.py`. Solo la mappa, in
+chiaro: `python pannello/mappa.py <corpus>/giorni /tmp/mappa.html`.
+
 ## Struttura output
 
 Per ogni file `input/registrazione.mp3` viene creata la cartella `output/registrazione/`:

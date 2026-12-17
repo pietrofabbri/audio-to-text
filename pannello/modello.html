@@ -939,6 +939,10 @@ function sezioneLegami(giornaliero, g) {
   return sec;
 }
 
+/*__MAPPA__*/
+// Costruita una volta: cambiando giorno la rotazione resta.
+var MAPPA = DATI.mappa ? sezioneMappa(DATI.mappa) : null;
+
 // ------------------------------------------------------------ pagina
 function disegna() {
   var root = document.getElementById("contenuto");
@@ -1047,6 +1051,7 @@ function disegna() {
   pers.appendChild(t);
   pers.appendChild(el("div", {class: "note"}, "Una conversazione finisce dopo un minuto senza parlato. Delle altre persone si misurano solo tempi e turni."));
   root.appendChild(pers);
+  if (MAPPA) root.appendChild(MAPPA);
 
   // --- Come parli
   var voce = sezione("Come parli", "solo la tua voce · " + (g.qualita.testo_corretto ? "testo corretto" : "testo non ancora corretto: le metriche sulle parole risentono degli errori di trascrizione"));

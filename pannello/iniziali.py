@@ -22,7 +22,7 @@ Che cosa e' «un nome di persona» nel testo, senza un elenco di nomi:
   no. E' la stessa idea della protezione dei nomi nel correttore;
 - e che non e' nell'elenco in chiaro.
 
-Le parti dei nomi delle voci non in chiaro (es. «Zappaterra») sono
+Le parti dei nomi delle voci non in chiaro (es. «Zamperoni») sono
 abbreviate sempre, anche se per caso compaiono minuscole.
 
 Effetto collaterale accettato: anche luoghi o parole rare con la maiuscola
@@ -95,6 +95,12 @@ class Iniziali:
             return nome
         parti = _PAROLA.findall(nome)
         return " ".join(_iniziale(p) for p in parti) if parti else nome
+
+    def nome_breve(self, nome: str) -> str:
+        """Sempre a iniziali, anche se le singole parole sono in chiaro."""
+        if nome.startswith("GLOBAL_"):
+            return nome
+        return " ".join(_iniziale(p) for p in _PAROLA.findall(nome)) or nome
 
     def testo(self, testo: str) -> str:
         def sostituisci(m: re.Match) -> str:

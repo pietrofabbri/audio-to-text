@@ -210,11 +210,11 @@ def iniziali_per_i_nomi(tmp: Path) -> None:
     from pannello.iniziali import Iniziali
     an = Iniziali(["Pietro", "Rita Fantinati", "Ferrara"],
                   {"allora", "no", "si", "telefono"},
-                  nomi_voci=["Ilyas Zappaterra", "Rita Fantinati"])
-    require(an.nome("Ilyas Zappaterra") == "I. Z.", an.nome("Ilyas Zappaterra"))
+                  nomi_voci=["Ivo Zamperoni", "Rita Fantinati"])
+    require(an.nome("Ivo Zamperoni") == "I. Z.", an.nome("Ivo Zamperoni"))
     require(an.nome("Rita Fantinati") == "Rita Fantinati", "adulto in elenco")
     require(an.nome("GLOBAL_055") == "GLOBAL_055", "pseudonimo invariato")
-    t = an.testo("Allora Gabriele, no. Telefono a Rita, poi dell'Anna e Zappaterra a Ferrara.")
+    t = an.testo("Allora Gabriele, no. Telefono a Rita, poi dell'Anna e Zamperoni a Ferrara.")
     require(t == "Allora G., no. Telefono a Rita, poi dell'A. e Z. a Ferrara.", t)
 
 
